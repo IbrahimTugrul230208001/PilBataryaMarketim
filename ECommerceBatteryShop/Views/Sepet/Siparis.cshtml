@@ -133,6 +133,11 @@
                 <section class="overflow-hidden rounded-md bg-white shadow-sm ring-1 ring-black/5">
                     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-slate-100 px-4 py-3 sm:px-6 sm:py-4">
                         <h2 class="text-lg font-semibold text-gray-900">Sepettekiler</h2>
+                        <a href="/Sepet/Index" class="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-800 transition hover:text-amber-600">
+                                            <svg class="h-4 w-4 text-amber-500" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <path d="M7.2998 5H22L20 12H8.37675M21 16H9L7 3H4M4 8H2M5 11H2M6 14H2M10 20C10 20.5523 9.55228 21 9 21C8.44772 21 8 20.5523 8 20C8 19.4477 8.44772 19 9 19C9.55228 19 10 19.4477 10 20ZM21 20C21 20.5523 20.5523 21 20 21C19.4477 21 19 20.5523 19 20C19 19.4477 19.4477 19 20 19C20.5523 19 21 19.4477 21 20Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path> </g></svg>
+
+                            Sepete dön
+                        </a>
                     </div>
                     <div class="p-4 sm:p-6">
                     @if (Model.CartItems != null && Model.CartItems.Any())
@@ -320,7 +325,7 @@
                         <div class="flex justify-between">
                             <dt class="text-slate-600">Kargo</dt>
                             <dd class="text-slate-900 font-medium">
-                                <span x-text="isFree ? 'Ücretsiz!' : ('₺' + format(shipping))"></span>
+                                <span x-text="isFree ? 'Ücretsiz!' : (selectedShipping ? ('₺' + format(shipping)) : 'Seçiniz')"></span>
                             </dd>
                         </div>
                         <div class="flex justify-between">
@@ -419,9 +424,8 @@
         shippingOptions: [
           { id:'aras',     name:'Aras Kargo',    price:159.90 },
         { id:'surat',  name:'Sürat Kargo', price:139.00 },
-        // TEMPORARY: free option for testing. Remove before pushing to master.
      ],
-        selectedShippingId: 'hepsijet',
+        selectedShippingId: null, // the customer must pick a carrier; the server rejects orders without one
         // payment method lives here (not in payUi) so the order summary aside can read it too
         method: 'card',
     
@@ -551,6 +555,10 @@
             return;
           }
           const state = window.checkoutState || null;
+          if(!state || !state.selectedShipping){
+            this.notice = { success:false, message:'Lütfen bir kargo firması seçin.' };
+            return;
+          }
           const payloadBase = {
             shippingPrice: state ? state.shipping : 0,
             shippingId: state ? state.selectedShippingId : null

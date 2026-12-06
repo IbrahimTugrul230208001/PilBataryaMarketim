@@ -2,11 +2,14 @@
 @using System.Text.Json
 @using System.Linq
 @inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersionProvider
+@using ECommerceBatteryShop.Infrastructure
+
 @{
     ViewBag.Title = "Sepetim";
     var cookieMessage = Model.CookieMessage ?? "Çerezleri kabul etmediğiniz için sepetiniz kaydedilemiyor.";
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
-    var authenticateUrl = isAuthenticated
+    var hasGuestInfo = GuestInfoCookie.Read(Context.Request) is not null;
+    var authenticateUrl = (isAuthenticated || hasGuestInfo)
         ? Url.Action("Siparis", "Sepet") ?? "/Sepet/Siparis"
         : Url.Action("Giris", "Hesap") ?? "/Hesap/Giris";
 }

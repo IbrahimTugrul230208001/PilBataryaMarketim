@@ -29,12 +29,15 @@ namespace ECommerceBatteryShop.Controllers
         private readonly ICategoryService _categoryService;
         private readonly IInventoryRepository _inventoryRepository;
         private readonly IStockSyncService _stockSyncService;
+        private readonly IProductService _productService;
 
         public AdminController(BatteryShopContext context, IWebHostEnvironment environment,
             ICategoryRepository categoryRepository, IOrderRepository orderRepository, ICurrencyService currencyService,
             IProductRepository productRepository, ICategoryService categoryService,
-            IInventoryRepository inventoryRepository, IStockSyncService stockSyncService)
+            IInventoryRepository inventoryRepository, IStockSyncService stockSyncService,
+            IProductService productService)
         {
+            _productService = productService;
             _context = context;
             _environment = environment;
             _categoryRepository = categoryRepository;
@@ -65,7 +68,7 @@ namespace ECommerceBatteryShop.Controllers
             if (productId.HasValue)
             {
                 var selectedProduct = _context.ProductCategories.Where(c => c.ProductId == productId).FirstOrDefault();
-                model.CategoryId = selectedProduct.CategoryId;
+                model.CategoryId = selectedProduct?.CategoryId ?? 0; // a product may have no category
             }
 
             return View(model);
@@ -217,31 +220,23 @@ namespace ECommerceBatteryShop.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteProduct(int id, CancellationToken cancellationToken = default)
         {
-            var product = await _context.Products.Include(p => p.Inventory)
-                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-            var productCategory =
-                await _context.ProductCategories.Where(pc => pc.ProductId == id).FirstOrDefaultAsync();
-            if (product.Inventory != null)
+            var result = await _productService.DeleteAsync(id, cancellationToken);
+            switch (result)
             {
-                _context.Inventories.Remove(product.Inventory);
+                case ProductDeleteResult.Deleted:
+                    TempData["ProductEntrySuccess"] = "Ürün başarıyla silindi.";
+                    return RedirectToAction(nameof(UrunPaneli));
+
+                case ProductDeleteResult.HasOrders:
+                    TempData["ProductEntryError"] =
+                        "Bu ürün daha önce sipariş edildiği için silinemez; sipariş geçmişinin bozulmaması gerekir. " +
+                        "Satıştan kaldırmak için stoğunu 0 yapabilirsiniz.";
+                    return RedirectToAction(nameof(UrunPaneli), new { productId = id });
+
+                default:
+                    TempData["ProductEntryError"] = "Silinecek ürün bulunamadı veya zaten silinmiş olabilir.";
+                    return RedirectToAction(nameof(UrunPaneli));
             }
-
-            _context.ProductCategories.Remove(productCategory);
-            _context.Products.Remove(product);
-            await _context.SaveChangesAsync(cancellationToken);
-
-            if (!string.IsNullOrWhiteSpace(product.ImageUrl))
-            {
-                var imagesFolder = Path.Combine(_environment.WebRootPath ?? string.Empty, "img");
-                var imagePath = Path.Combine(imagesFolder, product.ImageUrl);
-                if (System.IO.File.Exists(imagePath))
-                {
-                    System.IO.File.Delete(imagePath);
-                }
-            }
-
-            TempData["ProductEntrySuccess"] = "Ürün başarıyla silindi.";
-            return RedirectToAction(nameof(Index));
         }
 
         [HttpPost]

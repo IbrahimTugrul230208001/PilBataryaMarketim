@@ -57,12 +57,16 @@ public class SiparisController : Controller
         _logger = logger;
     }
 
+    private const string UnknownCarrier = "Bilinmeyen Kargo";
+
     private static string ResolveCarrier(string? shippingId)
     {
         return (shippingId ?? string.Empty).ToLowerInvariant() switch
         {
             "aras" => "Aras Kargo",
             "surat" => "Sürat Kargo",
+            // Never throw here: on card payments this runs after the customer has been charged.
+            _ => UnknownCarrier
         };
     }
 
@@ -117,6 +121,12 @@ public class SiparisController : Controller
             var firstError = ModelState.Values.SelectMany(v => v.Errors).FirstOrDefault()?.ErrorMessage
                              ?? "Geçersiz istek.";
             return BadRequest(new { success = false, message = firstError });
+        }
+
+        // Checked before any payment starts; the page also blocks this, but a request can skip the page.
+        if (ResolveCarrier(input.ShippingId) == UnknownCarrier)
+        {
+            return BadRequest(new { success = false, message = "Lütfen bir kargo firması seçin." });
         }
 
         if (!TryResolveOwner(out var owner, out var errorResult))
@@ -575,6 +585,17 @@ public class SiparisController : Controller
                     var initMessage = string.IsNullOrWhiteSpace(initResult.ErrorMessage)
                         ? "3D Secure başlatılırken bir hata oluştu. Lütfen tekrar deneyin."
                         : initResult.ErrorMessage;
+
+                    // Same diagnostics as the logged-in branch: without this the 502 has no reason in errors-*.log.
+                    // No card data is logged: only Iyzico's status, message and sizes.
+                    _logger.LogError(
+                        "3DS init failed (guest). Success={Success}, ErrorMessage={ErrorMessage}, HtmlLen={HtmlLen}, RawLen={RawLen}, ConvId={ConvId}",
+                        initResult.Success,
+                        initResult.ErrorMessage,
+                        initResult.HtmlContent?.Length ?? 0,
+                        initResult.RawResponse?.Length ?? 0,
+                        paymentModel.ConversationId);
+
                     return StatusCode((int)HttpStatusCode.BadGateway, new { success = false, message = initMessage });
                 }
 

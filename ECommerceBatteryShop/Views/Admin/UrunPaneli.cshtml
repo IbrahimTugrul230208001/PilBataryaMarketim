@@ -86,6 +86,18 @@
         </div>
     }
 
+    @if (TempData["ProductEntryError"] is string errorMessage)
+    {
+        <div class="rounded-2xl border border-red-200 bg-red-50 px-6 py-4 text-sm text-red-900 shadow-sm" role="alert">
+            <div class="flex items-start gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" class="mt-0.5 h-5 w-5 text-red-500">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                </svg>
+                <p>@errorMessage</p>
+            </div>
+        </div>
+    }
+
     @if (Model.IsEditing && Model.ProductId.HasValue)
     {
         <form id="deleteProductForm" asp-action="DeleteProduct" asp-controller="Admin" method="post">

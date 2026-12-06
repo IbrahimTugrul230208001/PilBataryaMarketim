@@ -2,6 +2,7 @@ using ECommerceBatteryShop.DataAccess.Abstract;
 using ECommerceBatteryShop.DataAccess.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using System;
 using System.Collections.Generic;
 using System.Data.Common;
@@ -285,5 +286,47 @@ namespace ECommerceBatteryShop.DataAccess.Concrete
 
             return (result, totalCount);
         }
+
+        public Task<bool> HasOrdersAsync(int productId, CancellationToken ct = default)
+            => _ctx.OrderItems.AnyAsync(oi => oi.ProductId == productId, ct);
+
+        public Task<bool> IsImageInUseAsync(string imageFileName, CancellationToken ct = default)
+            => _ctx.Products.AnyAsync(p => p.ImageUrl == imageFileName, ct);
+
+        public Task<bool> IsDocumentInUseAsync(string documentFileName, CancellationToken ct = default)
+            => _ctx.Products.AnyAsync(p => p.DocumentUrl == documentFileName, ct);
+
+        public async Task<bool> DeleteProductAsync(int productId, CancellationToken ct = default)
+        {
+            // Every dependent table is cleared explicitly instead of relying on ON DELETE CASCADE: the live schema
+            // was built by hand and its foreign keys differ from the EF model (CartItems, Inventories and
+            // ProductCategories are NO ACTION there). OrderItems are deliberately left alone, so their foreign key
+            // makes the whole transaction fail if the product has been ordered.
+            await using var transaction = await _ctx.Database.BeginTransactionAsync(ct);
+            try
+            {
+                await _ctx.CartItems.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.FavoriteListItems.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.ProductCategories.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.ProductDiscounts.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.ProductSupplierLinks.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.Inventories.Where(x => x.ProductId == productId).ExecuteDeleteAsync(ct);
+                await _ctx.Products.Where(p => p.Id == productId).ExecuteDeleteAsync(ct);
+
+                await transaction.CommitAsync(ct);
+                return true;
+            }
+            catch (Exception ex) when (IsForeignKeyViolation(ex))
+            {
+                // Disposing the transaction rolls it back, so nothing above is kept.
+                _log.LogWarning(ex, "Product {ProductId} was not deleted: still referenced (an order)", productId);
+                return false;
+            }
+        }
+
+        // ExecuteDelete surfaces the raw PostgresException; SaveChanges would wrap it in DbUpdateException.
+        private static bool IsForeignKeyViolation(Exception ex)
+            => (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState
+               == PostgresErrorCodes.ForeignKeyViolation;
     }
 }
