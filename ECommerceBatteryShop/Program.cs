@@ -239,7 +239,6 @@ builder.Services.AddAuthentication(o =>
                 }
             }
         };
-        o.Backchannel = new HttpClient(new HttpLogHandler(new HttpClientHandler()));
     });
 
 var app = builder.Build();

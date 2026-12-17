@@ -3,7 +3,6 @@
 @using Microsoft.AspNetCore.Http
 @using Microsoft.AspNetCore.Http.Extensions
 @using System.Linq
-@using System.Text.Encodings.Web
 @using System.Text.Json
 @inject ECommerceBatteryShop.Services.ICategoryService CategoryService
 @inject ECommerceBatteryShop.DataAccess.Abstract.ICategoryRepository CategoryRepository
@@ -121,7 +120,8 @@
         }
     }, new JsonSerializerOptions
     {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        // Keep the default encoder: this JSON is written with Html.Raw inside a <script> block and contains page
+        // text (e.g. the search term), so '<' must stay escaped as \u003C or "</script>" would end the block.
         WriteIndented = true
     });
 }
